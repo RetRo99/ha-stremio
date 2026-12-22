@@ -97,10 +97,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     if not hass.services.has_service(DOMAIN, SERVICE_PLAY):
+        async def _handle_play(call: ServiceCall) -> ServiceResponse:
+            return await _async_handle_play(hass, call)
+
         hass.services.async_register(
             DOMAIN,
             SERVICE_PLAY,
-            lambda call: _async_handle_play(hass, call),
+            _handle_play,
             schema=SERVICE_PLAY_SCHEMA,
             supports_response=SupportsResponse.OPTIONAL,
         )
