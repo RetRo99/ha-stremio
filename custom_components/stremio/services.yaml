@@ -1,0 +1,89 @@
+play:
+  name: Play on TV
+  description: >-
+    Resolve a movie or TV show from your Stremio library or Cinemeta and open it
+    in Stremio on an Android TV / Google TV via androidtv_remote. Omit title for
+    Continue Watching. Use mode "info" to check watch status without touching the TV.
+  fields:
+    title:
+      name: Title
+      description: Movie or TV show title. Omit for Continue Watching.
+      required: false
+      example: Silicon Valley
+      selector:
+        text:
+    media_type:
+      name: Media type
+      description: Filter by movie or series.
+      required: false
+      selector:
+        select:
+          options:
+            - movie
+            - series
+    season:
+      name: Season
+      description: Season number (series only).
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    episode:
+      name: Episode
+      description: Episode number (series only).
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 2000
+          mode: box
+    episode_offset:
+      name: Episode offset
+      description: Relative episode shift from current position (-1 previous, 1 next).
+      required: false
+      selector:
+        number:
+          min: -20
+          max: 20
+          mode: box
+    year:
+      name: Release year
+      description: Release year to disambiguate remakes or same-name titles.
+      required: false
+      selector:
+        number:
+          min: 1900
+          max: 2100
+          mode: box
+    mode:
+      name: Mode
+      description: >-
+        resume (default), latest (newest aired episode), first_episode (S01E01),
+        or info (read-only watch status without touching the TV).
+      required: false
+      default: resume
+      selector:
+        select:
+          options:
+            - resume
+            - latest
+            - first_episode
+            - info
+    auto_play:
+      name: Auto play
+      description: >-
+        When true (default), appends ?autoPlay=true. Set false to open the stream
+        picker instead of auto-playing.
+      required: false
+      default: true
+      selector:
+        boolean:
+    tv_remote_entity:
+      name: TV remote entity
+      description: Optional override for the Android TV remote entity.
+      required: false
+      selector:
+        entity:
+          domain: remote

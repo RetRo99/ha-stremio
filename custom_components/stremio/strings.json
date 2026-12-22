@@ -1,0 +1,40 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Stremio",
+        "description": "Sign in with your Stremio email and password (password is only used once to fetch your auth key and is never stored), or paste an existing Stremio auth key. Leave both blank for search-only Cinemeta mode.",
+        "data": {
+          "tv_remote_entity": "Android TV remote entity",
+          "email": "Stremio email (optional)",
+          "password": "Stremio password (optional)",
+          "auth_key": "Stremio auth key (optional)",
+          "auto_select_ms": "Auto-select DPAD_CENTER delay in ms (0 = disabled)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Stremio login or auth key failed.",
+      "cannot_connect": "Could not reach api.strem.io."
+    },
+    "abort": {
+      "already_configured": "Stremio is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Stremio options",
+        "data": {
+          "tv_remote_entity": "Android TV remote entity",
+          "auth_key": "Stremio auth key (optional)",
+          "auto_select_ms": "Auto-select DPAD_CENTER delay in ms (0 = disabled)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Stremio auth key failed.",
+      "cannot_connect": "Could not reach api.strem.io."
+    }
+  }
+}
