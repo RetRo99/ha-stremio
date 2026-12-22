@@ -217,6 +217,7 @@ class TestStremioResolver(unittest.TestCase):
         self.assertEqual(items[1]["name"], "Silicon Valley")
         self.assertEqual(items[1]["progress_pct"], 50)
         self.assertFalse(items[1]["finished"])
+        self.assertEqual(items[1]["poster"], "https://images.metahub.space/poster/medium/tt2575988/img")
 
 
 if __name__ == "__main__":

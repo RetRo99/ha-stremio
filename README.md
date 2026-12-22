@@ -11,8 +11,25 @@ Control Stremio on Android TV / Google TV from Home Assistant dashboards, automa
   - **Disambiguation**: asks when titles collide (e.g. *The Office* 2005 vs 2001, *Dune* 2021 vs 1984) and accepts `year` or `media_type`.
   - **Stream picker option**: set `auto_play: false` to open the stream list instead of `?autoPlay=true`.
   - **TV wake & screensaver dismiss**: wakes your `remote.*` entity if off, or sends `BACK` to dismiss Chromecast Ambient Mode before launching `stremio:///`.
-- **`sensor.stremio_continue_watching`**: exposes your current unfinished item as state, plus `summary` and structured `items` attributes for dashboards and voice prompts.
+- **`sensor.stremio_continue_watching`**: exposes your current unfinished item as state, plus `summary` and structured `items` (with poster URLs) for dashboards and voice prompts.
+- **Built-in Home Assistant Assist LLM tool (`stremio__play`)**: automatically contributed to Home Assistant's Assist API (`llm.py`) — any OpenAI, Google Gemini, Anthropic, or Ollama Assist agent with Device Control enabled gets Stremio voice playback and your Continue Watching context with zero scripts or YAML.
 - **UI Config Flow**: sign in once with your Stremio email & password (password is never stored — only the returned `authKey`), paste an existing `authKey`, or leave blank for Cinemeta-only search mode.
+
+## Dashboard card example (no custom cards required)
+
+```yaml
+type: markdown
+title: Stremio Continue Watching
+content: |
+  {% for item in state_attr('sensor.stremio_continue_watching', 'items') or [] %}
+  {% set ep = (' S%02dE%02d' | format(item.season, item.episode)) if item.type == 'series' and item.season else '' %}
+  - **{{ item.name }}**{{ ep }} — {{ 'done' if item.finished else (item.progress_pct ~ '%') }}
+  {% endfor %}
+```
+
+## Companion voice add-on
+
+Also works seamlessly with [ha-gemini-live-voice](https://github.com/RetRo99/ha-gemini-live-voice) for real-time Gemini Live voice conversations on Home Assistant Voice PE.
 
 ## Requirements
 

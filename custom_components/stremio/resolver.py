@@ -142,13 +142,18 @@ def summarize_recent(items: list[dict[str, Any]], limit: int = 8) -> list[dict[s
             dur, off = 0.0, 0.0
         finished = is_finished(st, 0.94)
         pct = 100 if finished else (min(100, int(round(off / dur * 100))) if (dur > 0 and off > 0) else 0)
+        imdb_id = str(it.get("_id") or "")
+        poster = str(it.get("poster") or "").strip()
+        if not poster and imdb_id.startswith("tt"):
+            poster = f"https://images.metahub.space/poster/medium/{imdb_id}/img"
         entry: dict[str, Any] = {
-            "imdb_id": str(it.get("_id") or ""),
+            "imdb_id": imdb_id,
             "name": name,
             "type": mtype,
             "progress_pct": pct,
             "finished": finished,
             "last_watched": str(st.get("lastWatched") or ""),
+            "poster": poster,
         }
         if mtype == "series":
             parsed = parse_video_id(str(st.get("video_id") or ""))
