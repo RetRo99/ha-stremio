@@ -7,6 +7,7 @@ import datetime
 import difflib
 import logging
 import re
+import unicodedata
 from typing import Any
 from urllib.parse import quote
 
@@ -35,7 +36,20 @@ class StremioConnectionError(RuntimeError):
 
 
 def norm_title(s: str) -> str:
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).split())
+    """Lowercase words without accents or punctuation, in any alphabet."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[\W_]+", " ", plain.casefold()).split())
+
+
+def _same_title_loosely(q: str, n: str) -> bool:
+    """True when the asked title is part of the name in whole words, or adds only filler words to it."""
+    if len(q) >= 3 and f" {q} " in f" {n} ":
+        return True
+    return f" {n} " in f" {q} " and set(q.split()) - set(n.split()) <= _FILLERS
+
+
+def _numbers(s: str) -> list[str]:
+    return re.findall(r"\d+", s)
 
 
 def is_finished(state: dict[str, Any], threshold: float = 0.94) -> bool:
@@ -264,7 +278,7 @@ def match_library_candidates(items: list[dict[str, Any]], title: str, media_type
         return []
     deduped = dedupe_library_by_id(items)
     q_nothe = q[4:] if q.startswith("the ") else q
-    q_words = {w for w in q.split() if len(w) >= 3 and w not in _FILLERS}
+    q_words = {w for w in q.split() if (len(w) >= 3 or w.isdigit()) and w not in _FILLERS}
     pools = []
     if media_type in ("series", "movie"):
         filtered = [it for it in deduped if it.get("type") == media_type]
@@ -287,21 +301,19 @@ def match_library_candidates(items: list[dict[str, Any]], title: str, media_type
             n_nothe = n[4:] if n.startswith("the ") else n
             if n == q or n_nothe == q_nothe:
                 exact.append(it)
-            elif len(q) >= 3 and (q in n or n in q):
+            elif _same_title_loosely(q, n):
                 substr.append(it)
             else:
                 ratio = max(
                     difflib.SequenceMatcher(None, q, n).ratio(),
                     difflib.SequenceMatcher(None, q_nothe, n_nothe).ratio(),
                 )
-                if ratio >= 0.78:
+                if ratio >= 0.78 and _numbers(q) == _numbers(n):  # "Toy Story 3" is not "Toy Story 4"
                     fuzzy.append((ratio, _lw(it), it))
                 elif q_words:
                     n_words = set(n.split())
-                    overlap = q_words & n_words
-                    frac = len(overlap) / len(q_words)
-                    if overlap and frac >= 0.5:
-                        keyword.append((frac, len(overlap), _lw(it), it))
+                    if q_words <= n_words:  # a word that is missing here usually means another title
+                        keyword.append((_lw(it), it))
         if exact:
             exact.sort(key=_lw, reverse=True)
             return exact
@@ -312,8 +324,8 @@ def match_library_candidates(items: list[dict[str, Any]], title: str, media_type
             fuzzy.sort(key=lambda x: (x[0], x[1]), reverse=True)
             return [fuzzy[0][2]]
         if keyword:
-            keyword.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
-            return [keyword[0][3]]
+            keyword.sort(key=lambda x: x[0], reverse=True)
+            return [keyword[0][1]]
     return []
 
 

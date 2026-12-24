@@ -10,7 +10,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -170,10 +170,17 @@ async def _async_handle_play(hass: HomeAssistant, call: ServiceCall) -> ServiceR
             "deep_link": deep_link,
             "description": desc,
         }
-    item["last_launch"] = (tv_entity, deep_link, now_m)
 
     tv_state = hass.states.get(tv_entity)
-    was_off = tv_state is None or tv_state.state != "on"
+    # HA silently skips service calls to unavailable entities, so launching would look like it worked.
+    if tv_state is None or tv_state.state == STATE_UNAVAILABLE:
+        return {
+            "ok": False,
+            "message": f"failed: can't reach the TV, so {desc} was not opened. Check that the TV has power and Wi-Fi.",
+            "deep_link": None,
+        }
+    was_off = tv_state.state != "on"
+    item["last_launch"] = (tv_entity, deep_link, now_m)
 
     if was_off:
         await hass.services.async_call(
@@ -188,6 +195,13 @@ async def _async_handle_play(hass: HomeAssistant, call: ServiceCall) -> ServiceR
             st = hass.states.get(tv_entity)
             if st is not None and st.state == "on":
                 break
+        else:
+            item["last_launch"] = ("", "", 0.0)  # asking again must try again
+            return {
+                "ok": False,
+                "message": f"failed: the TV did not turn on, so {desc} was not opened.",
+                "deep_link": None,
+            }
         await asyncio.sleep(TV_WAKE_SETTLE_SECONDS)
     else:
         # Chromecast Ambient Mode still reports remote="on" and swallows stremio:/// deep links.

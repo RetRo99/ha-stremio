@@ -206,6 +206,20 @@ class TestStremioResolver(unittest.TestCase):
         self.assertIsNone(url)
         self.assertIn("Could not find", desc)
 
+    def test_library_match_needs_the_right_words(self):
+        names = ["Up", "It", "Dune", "Her", "Amélie", "Spider-Man: Far from Home", "Toy Story 4", "Sherlock",
+                 "Rick and Morty", "進撃の巨人", "Доктор Хаус", "Čefurji raus!", "The Lord of the Rings: The Rings of Power"]
+        lib = [{"_id": f"tt{i}", "type": "movie", "name": n, "state": {}} for i, n in enumerate(names)]
+        for asked, want in {
+            "Supernatural": None, "It Follows": None, "Dune Part Two": None, "Hercules": None,
+            "Spider-Man Homecoming": None, "Toy Story 3": None, "???": None,
+            "amelie": "Amélie", "cefurji raus": "Čefurji raus!", "進撃の巨人": "進撃の巨人", "доктор хаус": "Доктор Хаус",
+            "play the movie Up": "Up", "Sherlok": "Sherlock", "rick morty": "Rick and Morty",
+            "rings of power": "The Lord of the Rings: The Rings of Power", "Toy Story": "Toy Story 4",
+        }.items():
+            with self.subTest(asked=asked):
+                self.assertEqual([c["name"] for c in R.match_library_candidates(lib, asked)], [want] if want else [])
+
     def test_format_and_summarize_recent(self):
         now = datetime.datetime(2026, 12, 20, 21, 0, tzinfo=datetime.timezone.utc)
         text = R.format_recent(self.library, limit=3, now=now)
