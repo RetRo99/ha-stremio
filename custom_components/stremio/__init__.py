@@ -188,6 +188,7 @@ async def _async_handle_play(hass: HomeAssistant, call: ServiceCall) -> ServiceR
             "turn_on",
             {"entity_id": tv_entity},
             blocking=True,
+            context=call.context,
         )
         deadline = time.monotonic() + TV_WAKE_TIMEOUT_SECONDS
         while time.monotonic() < deadline:
@@ -212,6 +213,7 @@ async def _async_handle_play(hass: HomeAssistant, call: ServiceCall) -> ServiceR
                 "send_command",
                 {"entity_id": tv_entity, "command": "BACK"},
                 blocking=True,
+                context=call.context,
             )
         except Exception as err:
             _LOGGER.warning("TV pre-launch BACK failed for %s: %r", tv_entity, err)
@@ -222,6 +224,7 @@ async def _async_handle_play(hass: HomeAssistant, call: ServiceCall) -> ServiceR
         "turn_on",
         {"entity_id": tv_entity, "activity": deep_link},
         blocking=True,
+        context=call.context,
     )
 
     if auto_ms > 0 and args.get("auto_play") is not False:
@@ -232,6 +235,7 @@ async def _async_handle_play(hass: HomeAssistant, call: ServiceCall) -> ServiceR
                 "send_command",
                 {"entity_id": tv_entity, "command": "DPAD_CENTER"},
                 blocking=True,
+                context=call.context,
             )
         except Exception as err:
             _LOGGER.warning("TV auto-select DPAD_CENTER failed for %s: %r", tv_entity, err)

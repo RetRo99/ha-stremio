@@ -55,10 +55,13 @@ class TestPlay(unittest.IsolatedAsyncioTestCase):
         self.state: str | None = "on"
         self.wakes = True
         self.calls: list[dict] = []
+        self.call_kwargs: list[dict] = []
+        self.context = object()
         self.clock = 1000.0
 
         async def service(_domain, _service, data, **_kw):
             self.calls.append(data)
+            self.call_kwargs.append(_kw)
             if _service == "turn_on" and self.wakes:
                 self.state = "on"
 
@@ -68,8 +71,8 @@ class TestPlay(unittest.IsolatedAsyncioTestCase):
         self.hass = MagicMock()
         self.hass.services.async_call = service
         self.hass.states.get = lambda _e: self.state and types.SimpleNamespace(state=self.state)
-        entry = types.SimpleNamespace(data={"tv_remote_entity": TV}, options={})
-        item = {"entry": entry, "coordinator": MagicMock(), "last_launch": ("", "", 0.0)}
+        self.entry = types.SimpleNamespace(data={"tv_remote_entity": TV}, options={})
+        item = {"entry": self.entry, "coordinator": MagicMock(), "last_launch": ("", "", 0.0)}
         self.hass.data = {S.DOMAIN: {"e": item}}
 
         for target, name, new in (
@@ -81,8 +84,10 @@ class TestPlay(unittest.IsolatedAsyncioTestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    async def play(self):
-        return await S._async_handle_play(self.hass, types.SimpleNamespace(data={}))
+    async def play(self, data=None):
+        return await S._async_handle_play(
+            self.hass, types.SimpleNamespace(data=data or {}, context=self.context)
+        )
 
     def launched(self) -> bool:
         return any("activity" in c for c in self.calls)
@@ -111,11 +116,43 @@ class TestPlay(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(res["ok"])
         self.assertTrue(res["message"].startswith("Turned on the TV and opened"))
         self.assertTrue(self.launched())
+        self.assertTrue(all(kw.get("context") is self.context for kw in self.call_kwargs))
 
     async def test_on_tv_launches_and_dedupes(self):
         self.assertTrue((await self.play())["message"].startswith("Opened"))
+        self.assertTrue(all(kw.get("context") is self.context for kw in self.call_kwargs))
         self.hass.data[S.DOMAIN]["e"]["last_launch"] = (TV, "stremio:///x", self.clock)
         self.assertTrue((await self.play())["message"].startswith("Already opening"))
+
+    async def test_all_remote_calls_receive_context(self):
+        self.entry.data["auto_select_ms"] = 500
+        # was_off=True exercises wake turn_on, launch turn_on, and DPAD_CENTER send_command
+        self.state = "off"
+        res = await self.play()
+        self.assertTrue(res["ok"])
+        self.assertEqual(len(self.calls), 3)
+        self.assertTrue(all(kw.get("context") is self.context for kw in self.call_kwargs))
+
+        # was_off=False exercises pre-launch BACK send_command, launch turn_on, and DPAD_CENTER send_command
+        self.calls.clear()
+        self.call_kwargs.clear()
+        self.hass.data[S.DOMAIN]["e"]["last_launch"] = ("", "", 0.0)
+        self.state = "on"
+        res = await self.play()
+        self.assertTrue(res["ok"])
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(self.calls[0].get("command"), "BACK")
+        self.assertIn("activity", self.calls[1])
+        self.assertEqual(self.calls[2].get("command"), "DPAD_CENTER")
+        self.assertTrue(all(kw.get("context") is self.context for kw in self.call_kwargs))
+
+    async def test_service_keeps_tv_remote_entity_override(self):
+        override = "remote.bedroom_tv"
+        res = await self.play({"tv_remote_entity": override})
+        self.assertTrue(res["ok"])
+        self.assertTrue(self.calls)
+        self.assertTrue(all(c.get("entity_id") == override for c in self.calls))
+        self.assertTrue(all(kw.get("context") is self.context for kw in self.call_kwargs))
 
 
 if __name__ == "__main__":

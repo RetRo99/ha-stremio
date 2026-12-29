@@ -17,7 +17,7 @@ try:
     import aiohttp  # noqa: F401
 except ModuleNotFoundError:
     _aio = types.ModuleType("aiohttp")
-    _aio.ClientError = Exception
+    _aio.ClientError = type("ClientError", (Exception,), {})
     _aio.ClientSession = object
     _aio.ClientTimeout = lambda **kw: kw
     sys.modules["aiohttp"] = _aio
@@ -232,6 +232,102 @@ class TestStremioResolver(unittest.TestCase):
         self.assertEqual(items[1]["progress_pct"], 50)
         self.assertFalse(items[1]["finished"])
         self.assertEqual(items[1]["poster"], "https://images.metahub.space/poster/medium/tt2575988/img")
+
+    def _fake_session(self, status: int, json_body=None, json_exc: Exception | None = None):
+        class _Resp:
+            def __init__(self) -> None:
+                self.status = status
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_exc):
+                return False
+
+            async def json(self, content_type=None):
+                if json_exc is not None:
+                    raise json_exc
+                return json_body
+
+        class _Session:
+            def post(self, *_args, **_kwargs):
+                return _Resp()
+
+        return _Session()
+
+    def test_login_and_fetch_library_error_classification(self):
+        real_fetch = self._orig_fetch
+        for status in (429, 500, 502, 503, 504, 404):
+            session = self._fake_session(status, {"error": "server"})
+            with self.subTest(endpoint="login", status=status):
+                with self.assertRaises(R.StremioConnectionError):
+                    self._run(R.login(session, "a@b.c", "pw"))
+            with self.subTest(endpoint="fetch_library", status=status):
+                with self.assertRaises(R.StremioConnectionError):
+                    self._run(real_fetch(session, "tok"))
+
+        for status in (401, 403):
+            session = self._fake_session(status, {"error": "unauthorized"})
+            with self.subTest(endpoint="login", status=status):
+                with self.assertRaises(R.StremioAuthError):
+                    self._run(R.login(session, "a@b.c", "pw"))
+            with self.subTest(endpoint="fetch_library", status=status):
+                with self.assertRaises(R.StremioAuthError):
+                    self._run(real_fetch(session, "tok"))
+
+        err_session = self._fake_session(200, {"error": {"message": "bad"}})
+        with self.assertRaises(R.StremioAuthError):
+            self._run(R.login(err_session, "a@b.c", "pw"))
+        with self.assertRaises(R.StremioAuthError):
+            self._run(real_fetch(err_session, "tok"))
+
+        bad_json = self._fake_session(200, json_exc=ValueError("bad json"))
+        with self.assertRaises(R.StremioConnectionError):
+            self._run(R.login(bad_json, "a@b.c", "pw"))
+        with self.assertRaises(R.StremioConnectionError):
+            self._run(real_fetch(bad_json, "tok"))
+
+        non_dict = self._fake_session(200, ["unexpected"])
+        with self.assertRaises(R.StremioConnectionError):
+            self._run(R.login(non_dict, "a@b.c", "pw"))
+        with self.assertRaises(R.StremioConnectionError):
+            self._run(real_fetch(non_dict, "tok"))
+
+        ok_login = self._fake_session(200, {"result": {"authKey": "secret-key"}})
+        self.assertEqual(self._run(R.login(ok_login, "a@b.c", "pw")), "secret-key")
+
+        ok_lib = self._fake_session(
+            200,
+            {
+                "result": [
+                    {"_id": "tt123", "type": "movie", "name": "Test Movie", "state": {}},
+                    {"_id": "bad", "type": "other", "name": "Ignored"},
+                ]
+            },
+        )
+        self.assertEqual(len(self._run(real_fetch(ok_lib, "tok"))), 1)
+
+    def test_resolve_target_library_error_messages(self):
+        async def _conn_err(_s, _tok):
+            raise R.StremioConnectionError("HTTP 503")
+
+        async def _auth_err(_s, _tok):
+            raise R.StremioAuthError("Stremio auth failed")
+
+        R.fetch_library = _conn_err
+        for args in ({"mode": "info"}, {}):
+            with self.subTest(err="connection", args=args):
+                url, desc, _ = self._run(R.resolve_target(None, args, "tok"))
+                self.assertIsNone(url)
+                self.assertIn("could not reach Stremio", desc)
+                self.assertNotIn("auth key", desc.lower())
+
+        R.fetch_library = _auth_err
+        for args in ({"mode": "info"}, {}):
+            with self.subTest(err="auth", args=args):
+                url, desc, _ = self._run(R.resolve_target(None, args, "tok"))
+                self.assertIsNone(url)
+                self.assertIn("auth key", desc.lower())
 
 
 if __name__ == "__main__":

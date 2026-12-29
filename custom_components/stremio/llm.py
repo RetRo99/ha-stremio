@@ -9,6 +9,19 @@ from homeassistant.helpers import llm
 
 from .const import DOMAIN
 
+_ALLOWED_TOOL_ARGS = frozenset(
+    {
+        "title",
+        "media_type",
+        "season",
+        "episode",
+        "episode_offset",
+        "year",
+        "mode",
+        "auto_play",
+    }
+)
+
 _BASE_PROMPT = (
     "Use stremio__play to play, resume, or check watch status of movies and TV shows "
     "in Stremio on the TV. Omit title for 'continue watching'. Only pass season/episode "
@@ -45,7 +58,6 @@ class StremioPlayTool(llm.Tool):
             probatio.Optional("year"): int,
             probatio.Optional("mode"): probatio.In(["resume", "latest", "first_episode", "info"]),
             probatio.Optional("auto_play"): bool,
-            probatio.Optional("tv_remote_entity"): str,
         }
     )
 
@@ -56,7 +68,11 @@ class StremioPlayTool(llm.Tool):
         llm_context: llm.LLMContext,
     ) -> llm.ToolResult:
         """Delegate to stremio.play service and return structured ToolResult."""
-        args = {k: v for k, v in tool_input.tool_args.items() if v is not None}
+        args = {
+            k: v
+            for k, v in tool_input.tool_args.items()
+            if k in _ALLOWED_TOOL_ARGS and v is not None
+        }
         resp = await hass.services.async_call(
             DOMAIN,
             "play",

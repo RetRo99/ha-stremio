@@ -79,6 +79,15 @@ def parse_video_id(video_id: str) -> tuple[str, int, int] | None:
     return (parts[0], s_num, e_num)
 
 
+def _raise_for_stremio_status(status: int, auth_message: str) -> None:
+    """Raise StremioAuthError for auth rejections and StremioConnectionError for server/rate-limit errors."""
+    if status == 200:
+        return
+    if status in (401, 403):
+        raise StremioAuthError(auth_message)
+    raise StremioConnectionError(f"HTTP {status}")
+
+
 async def login(session: aiohttp.ClientSession, email: str, password: str) -> str:
     """Exchange Stremio email + password for an authKey (password is never stored)."""
     try:
@@ -87,12 +96,13 @@ async def login(session: aiohttp.ClientSession, email: str, password: str) -> st
             json={"email": email.strip(), "password": password, "type": "Login", "facebook": False},
             timeout=aiohttp.ClientTimeout(total=10),
         ) as r:
-            if r.status != 200:
-                raise StremioAuthError(f"HTTP {r.status}")
+            _raise_for_stremio_status(r.status, f"HTTP {r.status}")
             data = await r.json(content_type=None)
-    except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
         raise StremioConnectionError(str(err)) from err
-    if not isinstance(data, dict) or data.get("error"):
+    if not isinstance(data, dict):
+        raise StremioConnectionError("Unexpected response from Stremio")
+    if data.get("error"):
         raise StremioAuthError("Stremio login failed")
     res = data.get("result")
     auth_key = str((res or {}).get("authKey") or "").strip() if isinstance(res, dict) else ""
@@ -108,12 +118,13 @@ async def fetch_library(session: aiohttp.ClientSession, auth_key: str) -> list[d
             json={"authKey": auth_key, "collection": "libraryItem", "ids": [], "all": True},
             timeout=aiohttp.ClientTimeout(total=10),
         ) as r:
-            if r.status != 200:
-                raise StremioAuthError("Stremio auth failed")
+            _raise_for_stremio_status(r.status, "Stremio auth failed")
             data = await r.json(content_type=None)
-    except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
         raise StremioConnectionError(str(err)) from err
-    if not isinstance(data, dict) or data.get("error"):
+    if not isinstance(data, dict):
+        raise StremioConnectionError("Unexpected response from Stremio")
+    if data.get("error"):
         raise StremioAuthError("Stremio auth failed")
     res = data.get("result")
     if not isinstance(res, list):
@@ -552,13 +563,16 @@ async def resolve_target(
 
     items: list[dict[str, Any]] = []
     fresh_items: list[dict[str, Any]] | None = None
-    auth_err = False
+    library_err: str | None = None
     if auth_key:
         try:
             items = await fetch_library(session, auth_key)
             fresh_items = items
+        except StremioAuthError as err:
+            library_err = "failed: could not read your Stremio library (auth key may have expired)"
+            _LOGGER.warning("Stremio library fetch failed: %s", type(err).__name__)
         except Exception as err:
-            auth_err = True
+            library_err = "failed: could not reach Stremio to read your library"
             _LOGGER.warning("Stremio library fetch failed: %s", type(err).__name__)
 
     def _finish(url: str, desc: str) -> tuple[str, str, list[dict[str, Any]] | None]:
@@ -572,8 +586,8 @@ async def resolve_target(
     if mode == "info":
         if not auth_key:
             return _fail("Stremio auth key is not configured yet.")
-        if auth_err:
-            return _fail("failed: could not read your Stremio library (auth key may have expired)")
+        if library_err:
+            return _fail(library_err)
         if not title:
             recent = [it for it in dedupe_library_by_id(items) if (it.get("state") or {}).get("lastWatched")]
             recent.sort(key=lambda it: str((it.get("state") or {}).get("lastWatched") or ""), reverse=True)
@@ -605,8 +619,8 @@ async def resolve_target(
     if not title:
         if not auth_key:
             return _fail("Stremio auth key is not configured yet, so I cannot check continue watching. Please name a show or movie.")
-        if auth_err:
-            return _fail("failed: could not read your Stremio library (auth key may have expired)")
+        if library_err:
+            return _fail(library_err)
         recent = [it for it in dedupe_library_by_id(items) if (it.get("state") or {}).get("lastWatched")]
         recent.sort(key=lambda it: str((it.get("state") or {}).get("lastWatched") or ""), reverse=True)
         if episode_offset != 0:
