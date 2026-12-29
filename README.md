@@ -29,7 +29,7 @@ content: |
 
 ## Companion voice add-on
 
-Also works seamlessly with [ha-gemini-live-voice](https://github.com/RetRo99/ha-gemini-live-voice) for real-time Gemini Live voice conversations on Home Assistant Voice PE.
+Also works with [Hobkin](https://github.com/RetRo99/hobkin) for live Gemini voice conversations on Android and Home Assistant Voice PE.
 
 ## Requirements
 
