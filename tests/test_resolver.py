@@ -158,7 +158,13 @@ class TestStremioResolver(unittest.TestCase):
         self.assertEqual(url, "stremio:///detail/series/tt2575988/tt2575988:3:9?autoPlay=true")
         self.assertIn("season 3 episode 9", desc)
 
+    def test_completion_boundary(self):
+        state = {"duration": 10000, "flaggedWatched": 1}
+        self.assertFalse(R.is_finished(dict(state, timeOffset=8999)))
+        self.assertTrue(R.is_finished(dict(state, timeOffset=9000)))
+
     def test_finished_episode_advances_to_next(self):
+        self.library[1]["state"]["timeOffset"] = 1339200  # 93%
         url, desc, _ = self._run(R.resolve_target(None, {"title": "Spy x Family"}, "tok"))
         self.assertEqual(url, "stremio:///detail/series/tt13706018/tt13706018:2:3?autoPlay=true")
         self.assertIn("season 2 episode 3", desc)

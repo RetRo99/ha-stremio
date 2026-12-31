@@ -5,7 +5,7 @@ Control Stremio on Android TV / Google TV from Home Assistant dashboards, automa
 ## Features
 
 - **`stremio.play` action** (with `return_response` support):
-  - **Continue Watching** (omit `title`): picks your most recent unfinished show or movie, advancing finished episodes (`>= 94%`) to the next aired episode via Cinemeta.
+  - **Continue Watching** (omit `title`): picks your most recent unfinished show or movie, advancing finished episodes (`>= 90%`) to the next aired episode via Cinemeta.
   - **Exact & fuzzy matching** across your Stremio library (including dismissed/temp watch history) with Cinemeta fallback for new titles.
   - **Episode navigation**: `season`, `episode`, `episode_offset` (`-1` previous / `+1` next across season boundaries), `mode` (`resume`, `latest`, `first_episode`, `info`).
   - **Disambiguation**: asks when titles collide (e.g. *The Office* 2005 vs 2001, *Dune* 2021 vs 1984) and accepts `year` or `media_type`.
