@@ -153,6 +153,11 @@ class TestStremioResolver(unittest.TestCase):
     def _run(self, coro):
         return asyncio.run(coro)
 
+    def test_linked_account_starts_series_outside_library_at_first_episode(self):
+        url, desc, _ = self._run(R.resolve_target(None, {"title": "Severance"}, "tok"))
+        self.assertEqual(url, "stremio:///detail/series/tt8880001/tt8880001:1:1?autoPlay=true")
+        self.assertIn("season 1 episode 1", desc)
+
     def test_resume_ignores_early_flagged_watched(self):
         url, desc, _ = self._run(R.resolve_target(None, {"title": "Silicon Valley"}, "tok"))
         self.assertEqual(url, "stremio:///detail/series/tt2575988/tt2575988:3:9?autoPlay=true")
