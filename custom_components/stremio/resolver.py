@@ -52,7 +52,7 @@ def _numbers(s: str) -> list[str]:
     return re.findall(r"\d+", s)
 
 
-def is_finished(state: dict[str, Any], threshold: float = 0.94) -> bool:
+def is_finished(state: dict[str, Any], threshold: float = 0.90) -> bool:
     """Treat as finished only if playback reached the credits (>= threshold),
     or if flaggedWatched is set with no active mid-video timeOffset.
     Stremio sets flaggedWatched=1 early (~70%) and leaves it 1 mid-episode."""
@@ -165,7 +165,7 @@ def summarize_recent(items: list[dict[str, Any]], limit: int = 8) -> list[dict[s
             off = float(st.get("timeOffset") or 0)
         except (TypeError, ValueError):
             dur, off = 0.0, 0.0
-        finished = is_finished(st, 0.94)
+        finished = is_finished(st)
         pct = 100 if finished else (min(100, int(round(off / dur * 100))) if (dur > 0 and off > 0) else 0)
         imdb_id = str(it.get("_id") or "")
         poster = str(it.get("poster") or "").strip()
@@ -218,7 +218,7 @@ def format_recent(
         except (TypeError, ValueError):
             dur, off = 0.0, 0.0
         if dur > 0 and off > 0:
-            prog = "done" if is_finished(st, 0.94) else f"{min(100, int(round(off / dur * 100)))}%"
+            prog = "done" if is_finished(st) else f"{min(100, int(round(off / dur * 100)))}%"
         elif st.get("flaggedWatched"):
             prog = "done"
         else:
@@ -677,14 +677,14 @@ async def resolve_target(
             imdb = str(it["_id"])
             name = str(it["name"])
             if it.get("type") == "movie":
-                if is_finished(st, 0.94):
+                if is_finished(st):
                     continue
                 return _finish(detail_url("movie", imdb, auto_play=auto_play), name)
             parsed = parse_video_id(str(st.get("video_id") or ""))
             if not parsed:
                 continue
             _, sv, ev = parsed
-            if not is_finished(st, 0.94):
+            if not is_finished(st):
                 return _finish(
                     detail_url("series", imdb, f"{imdb}:{sv}:{ev}", auto_play),
                     f"{name} season {sv} episode {ev}",
@@ -785,7 +785,7 @@ async def resolve_target(
                     f"{name} (no newer episode after season {sv} episode {ev})",
                     fresh_items,
                 )
-            if not is_finished(st, 0.94):
+            if not is_finished(st):
                 return _finish(
                     detail_url("series", imdb, f"{imdb}:{sv}:{ev}", auto_play),
                     f"{name} season {sv} episode {ev}",
@@ -847,7 +847,7 @@ async def resolve_target(
                 f"{name} season {ls} episode {le}",
             )
         return (f"stremio:///detail/series/{imdb}/", f"{name} show page", fresh_items)
-    if mode == "first_episode" or (auth_key and not auth_err):
+    if mode == "first_episode" or (auth_key and not library_err):
         meta = await cinemeta_meta(session, "series", imdb)
         eps = aired_episodes(meta) if meta else []
         fs, fe = eps[0] if eps else (1, 1)

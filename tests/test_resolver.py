@@ -153,12 +153,23 @@ class TestStremioResolver(unittest.TestCase):
     def _run(self, coro):
         return asyncio.run(coro)
 
+    def test_linked_account_starts_series_outside_library_at_first_episode(self):
+        url, desc, _ = self._run(R.resolve_target(None, {"title": "Severance"}, "tok"))
+        self.assertEqual(url, "stremio:///detail/series/tt8880001/tt8880001:1:1?autoPlay=true")
+        self.assertIn("season 1 episode 1", desc)
+
     def test_resume_ignores_early_flagged_watched(self):
         url, desc, _ = self._run(R.resolve_target(None, {"title": "Silicon Valley"}, "tok"))
         self.assertEqual(url, "stremio:///detail/series/tt2575988/tt2575988:3:9?autoPlay=true")
         self.assertIn("season 3 episode 9", desc)
 
+    def test_completion_boundary(self):
+        state = {"duration": 10000, "flaggedWatched": 1}
+        self.assertFalse(R.is_finished(dict(state, timeOffset=8999)))
+        self.assertTrue(R.is_finished(dict(state, timeOffset=9000)))
+
     def test_finished_episode_advances_to_next(self):
+        self.library[1]["state"]["timeOffset"] = 1339200  # 93%
         url, desc, _ = self._run(R.resolve_target(None, {"title": "Spy x Family"}, "tok"))
         self.assertEqual(url, "stremio:///detail/series/tt13706018/tt13706018:2:3?autoPlay=true")
         self.assertIn("season 2 episode 3", desc)
