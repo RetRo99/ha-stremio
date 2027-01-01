@@ -847,7 +847,7 @@ async def resolve_target(
                 f"{name} season {ls} episode {le}",
             )
         return (f"stremio:///detail/series/{imdb}/", f"{name} show page", fresh_items)
-    if mode == "first_episode" or (auth_key and not auth_err):
+    if mode == "first_episode" or (auth_key and not library_err):
         meta = await cinemeta_meta(session, "series", imdb)
         eps = aired_episodes(meta) if meta else []
         fs, fe = eps[0] if eps else (1, 1)
